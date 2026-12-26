@@ -22,6 +22,7 @@ def button(app, label):
 
 def test_reset_requires_confirmation_and_preserves_other_client(tmp_path, monkeypatch):
     monkeypatch.setenv("SMD_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("SMD_OWNER_MODE", "1")
     monkeypatch.setenv("SMD_CLIENT", "first")
     store = LocalStore(str(tmp_path))
     store.save("first", data("first"))
@@ -45,6 +46,7 @@ def test_reset_requires_confirmation_and_preserves_other_client(tmp_path, monkey
 
 def test_cancel_and_changing_client_do_not_delete(tmp_path, monkeypatch):
     monkeypatch.setenv("SMD_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("SMD_OWNER_MODE", "1")
     monkeypatch.setenv("SMD_CLIENT", "first")
     store = LocalStore(str(tmp_path))
     store.save("first", data("first"))
@@ -68,6 +70,7 @@ def test_local_reset_rejects_colliding_client_paths(tmp_path):
 
 def test_reset_failure_leaves_dashboard_and_upload_state_intact(tmp_path, monkeypatch):
     monkeypatch.setenv("SMD_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("SMD_OWNER_MODE", "1")
     monkeypatch.setenv("SMD_CLIENT", "other!")
     store = LocalStore(str(tmp_path))
     store.save("other_", data("other_"))
