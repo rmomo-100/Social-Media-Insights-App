@@ -7,7 +7,7 @@ from smd.dashboard import (COL, FOLL_LABEL, PLAT, REACH_LABEL, build_workbook, c
                            linkedin_post_totals, platform_kpis)
 from smd.insights import insights_by_platform
 from smd.pipeline import run
-from smd.store import LocalStore
+from smd.store import LocalStore, SessionStore
 
 
 def _secrets():
@@ -38,24 +38,32 @@ st.markdown("""
 st.title("Social Media Dashboard Builder")
 st.caption("Drop your exports from TikTok, Facebook, Instagram, LinkedIn and YouTube (CSV, XLSX or ZIP). "
            "File names don't matter - files are recognised by their contents.")
-reset_clicked = st.button("Reset dashboard", help="Delete the selected client's saved data and clear the dashboard.")
+# Public visitors never share data: uploads stay in their own browser session and nothing is written to disk.
+# Set SMD_OWNER_MODE=1 only on a private copy, to get saved data, Client IDs and Google Sheets back.
+OWNER_MODE = os.environ.get("SMD_OWNER_MODE", "").strip() == "1"
+if not OWNER_MODE:
+    st.info("Private to you: your files are used only to build your dashboard in this session. "
+            "This app doesn't save them. Download your dashboard before you close or refresh this page.")
+reset_clicked = st.button("Reset dashboard", help="Clear your data and the dashboard.")
 if "reset_message" in st.session_state:
     st.success(st.session_state.pop("reset_message"))
 
 with st.sidebar:
     st.header("Settings")
-    client_id = st.text_input("Client ID", value=os.environ.get("SMD_CLIENT", "default"),
-                              help="Keeps each client's data separate (white-label).").strip() or "default"
+    client_id = "my"
+    if OWNER_MODE:
+        client_id = st.text_input("Client ID", value=os.environ.get("SMD_CLIENT", "default"),
+                                  help="Keeps each client's data separate (white-label).").strip() or "default"
     year = st.number_input("TikTok export year (0 = auto)", 0, 2100, 0,
                            help="TikTok dates have no year. Auto assumes the newest date is the latest "
                                 "one that isn't in the future.")
     use_sheet, sheet_id = False, ""
-    if "gcp_service_account" in _secrets():
+    if OWNER_MODE and "gcp_service_account" in _secrets():
         use_sheet = st.checkbox("Save master data to Google Sheet")
         if use_sheet:
             sheet_id = st.text_input("Google Sheet ID").strip()
 
-store = LocalStore()
+store = LocalStore() if OWNER_MODE else SessionStore(st.session_state)
 if use_sheet and sheet_id:
     from smd.sheets_sync import SheetsStore
     store = SheetsStore(sheet_id, dict(st.secrets["gcp_service_account"]))
@@ -73,8 +81,11 @@ if "reset_target" in st.session_state:
         st.warning("Reset canceled because the client or storage selection changed.")
     else:
         location = f"Google Sheet {sheet_id.strip()}" if use_sheet else "local storage"
-        st.warning(f"Confirm reset: permanently delete saved data for client '{client_id}' from {location}, "
-                   "and clear the current dashboard and uploaded files. This cannot be undone.")
+        if OWNER_MODE:
+            st.warning(f"Confirm reset: permanently delete saved data for client '{client_id}' from {location}, "
+                       "and clear the current dashboard and uploaded files. This cannot be undone.")
+        else:
+            st.warning("Confirm reset: clear your dashboard and uploaded files. This cannot be undone.")
         confirm_col, cancel_col = st.columns(2)
         if confirm_col.button("Confirm reset", type="primary"):
             deleted = store.delete(client_id)
@@ -83,7 +94,8 @@ if "reset_target" in st.session_state:
             st.session_state["uploader_generation"] = st.session_state.get("uploader_generation", 0) + 1
             st.session_state["reset_message"] = (
                 "Reset complete. Saved data, dashboard and uploaded files were cleared."
-                if deleted else "Reset complete. No saved data was found; dashboard and uploaded files were cleared."
+                if deleted and OWNER_MODE else "Reset complete. Your dashboard and uploaded files were cleared."
+                if not OWNER_MODE else "Reset complete. No saved data was found; dashboard and uploaded files were cleared."
             )
             st.rerun()
         if cancel_col.button("Cancel"):
