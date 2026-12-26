@@ -60,3 +60,21 @@ class LocalStore:
             raise ValueError("Saved data belongs to a different client; reset was not performed.")
         os.remove(p)
         return True
+
+
+class SessionStore:
+    """Keeps data in one visitor's session only. Nothing is written to disk or shared between visitors."""
+    KEY = "visitor_master_data"
+
+    def __init__(self, session):
+        self.session = session
+
+    def load(self, client_id):
+        df = self.session.get(self.KEY)
+        return pd.DataFrame(columns=MASTER_COLUMNS) if df is None else add_keys(df.copy())
+
+    def save(self, client_id, df):
+        self.session[self.KEY] = df.copy()
+
+    def delete(self, client_id):
+        return self.session.pop(self.KEY, None) is not None
